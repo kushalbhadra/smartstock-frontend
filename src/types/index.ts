@@ -113,6 +113,8 @@ export interface Product {
     sku: string;
     category: string;
     unit: string;
+    variantName: string | null;
+    variantValue: string | null;
     price: number;
     storageCapacityFactor: number;
     createdAt?: string;
@@ -274,6 +276,9 @@ export interface DemandForecast {
     status: 'SUCCESS' | 'INSUFFICIENT_DATA' | 'FAILED' | 'LEGACY';
     statusMessage?: string | null;
     modelName?: string | null;
+    historicalDaysAvailable?: number;
+    forecastMethod?: string | null;
+    preliminary?: boolean;
     historicalDemand: ForecastDataPoint[];
     dailyPredictions: ForecastDataPoint[];
     accuracyMae?: number | null;
@@ -333,6 +338,8 @@ export interface ProductRequest {
     sku: string;
     category: string;
     unit: string;
+    variantName?: string;
+    variantValue?: string;
     price: number;
     storageCapacityFactor: number;
     initialWarehouseId?: number;

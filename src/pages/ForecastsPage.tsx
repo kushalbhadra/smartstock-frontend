@@ -88,8 +88,8 @@ export default function ForecastsPage() {
         <>
             <PageHeader
                 eyebrow="Intelligence"
-                title="AI Demand Forecasts"
-                description="Daily predictions are the source for consistent 7-day and 30-day demand totals."
+                title="Demand Forecasts"
+                description="Review daily estimates, next-week demand and the 30-day outlook for each product and warehouse."
                 actions={
                     <div className="flex flex-wrap gap-2">
                         <button
@@ -125,17 +125,18 @@ export default function ForecastsPage() {
                 <Sparkles className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
                 <div>
                     <p className="text-sm font-semibold text-indigo-800">
-                        AI-assisted demand estimates
+                        Outbound-based demand estimates
                     </p>
                     <p className="text-xs text-indigo-600 mt-0.5">
-                        Demand is calculated from recorded OUTBOUND movements only.
-                        Transfers and adjustments are excluded. Insufficient history
-                        and generation failures are reported without zero-value predictions.
+                        The method shown on each card identifies whether a Groq AI
+                        model or a weighted statistical baseline produced the estimate.
+                        Transfers and adjustments are excluded; short histories use
+                        a preliminary weighted average.
                     </p>
                 </div>
             </div>
 
-            {loading && !forecasts ? (
+            {loading ? (
                 <ForecastSkeleton />
             ) : loadError ? (
                 <div className="card p-8 text-center">
@@ -236,12 +237,14 @@ function ForecastCard({
                     </p>
                     <p className="text-xs text-slate-400 mt-0.5">
                         SKU: {forecast.product.sku}
-                        {forecast.warehouseName
-                            ? ` · ${forecast.warehouseName}` : ''}
+                        {' · Warehouse: '}
+                        {forecast.warehouseName ?? 'Not available'}
                     </p>
                 </div>
                 <StatusBadge forecast={forecast} />
             </div>
+
+            <ForecastMetadata forecast={forecast} />
 
             {!successful ? (
                 <p className={`rounded-lg p-3 text-sm ${
@@ -337,48 +340,122 @@ function ForecastValues({
     forecast: DemandForecast;
     view: ForecastView;
 }) {
-    const values = view === 'daily'
-        ? [
-            ['Next day', forecast.forecastNextDay],
-            ['Next 7 days', forecast.forecastNextWeek],
-            ['Next 30 days', forecast.forecastNextMonth],
-        ] as const
+    const predictionDays = forecast.dailyPredictions;
+    const breakdown = view === 'weekly'
+        ? predictionDays.slice(0, 7).map((point, index) => ({
+            label: `Day ${index + 1} · ${formatChartDate(point.date)}`,
+            units: point.units,
+        }))
+        : view === 'monthly'
+            ? Array.from({ length: Math.ceil(predictionDays.length / 7) },
+                (_, index) => {
+                    const days = predictionDays.slice(index * 7, index * 7 + 7);
+                    return {
+                        label: `Week ${index + 1}${days.length < 7
+                            ? ` · ${days.length} days` : ''}`,
+                        units: days.reduce((total, point) => total + point.units, 0),
+                    };
+                })
+            : [];
+    const amount = view === 'daily'
+        ? forecast.forecastNextDay
         : view === 'weekly'
-            ? [['Next 7 days', forecast.forecastNextWeek]] as const
-            : [['Next 30 days', forecast.forecastNextMonth]] as const;
-    const confidence = forecast.confidenceScore;
+            ? forecast.forecastNextWeek
+            : forecast.forecastNextMonth;
+    const label = view === 'daily'
+        ? `Expected demand next day${predictionDays[0]
+            ? ` · ${formatChartDate(predictionDays[0].date)}` : ''}`
+        : view === 'weekly'
+            ? 'Expected demand next 7 days'
+            : 'Expected demand next 30 days';
 
     return (
-        <div className={`grid gap-3 ${
-            values.length === 3 ? 'grid-cols-3' : 'grid-cols-1'
-        }`}>
-            {values.map(([label, amount]) => (
-                <div key={label} className="bg-slate-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-slate-400 mb-1">{label}</p>
-                    <p className="text-2xl font-bold text-slate-800">
-                        {fmtForecast(amount)}
-                    </p>
-                    <p className="text-xs text-slate-400">units</p>
-                </div>
-            ))}
-            <div className="col-span-full flex flex-wrap items-center
-                            justify-between gap-2 border-t border-slate-100 pt-3">
-                <p className="text-xs text-slate-500">
-                    AI-estimated confidence (not measured accuracy)
+        <section className="space-y-3">
+            <div className="bg-indigo-50 rounded-xl p-4 text-center">
+                <p className="text-xs font-semibold text-indigo-700 mb-1">
+                    {label}
                 </p>
-                <p className="text-xs font-bold text-slate-700">
-                    {confidence == null ? '—' : `${Math.round(confidence * 100)}%`}
+                <p className="text-3xl font-bold text-slate-900">
+                    {fmtForecast(amount)}
                 </p>
-                {forecast.accuracyDays != null && (
-                    <p className="w-full text-xs text-slate-500">
-                        Validated on {forecast.accuracyDays} completed days ·
-                        MAE {forecast.accuracyMae?.toFixed(2) ?? '—'} units ·
-                        WAPE {forecast.accuracyWape == null
-                            ? 'not defined (zero actual demand)'
-                            : `${(forecast.accuracyWape * 100).toFixed(1)}%`}
-                    </p>
-                )}
+                <p className="text-xs text-slate-500">units</p>
             </div>
+            {view !== 'daily' && (
+                <div className="rounded-lg border border-slate-100">
+                    <p className="px-3 py-2 text-xs font-semibold text-slate-600">
+                        {view === 'weekly'
+                            ? 'Daily demand breakdown'
+                            : 'Weekly demand breakdown'}
+                    </p>
+                    <p className="px-3 pb-2 text-xs text-slate-400">
+                        Period totals sum the daily estimates. Statistical
+                        forecasts use a recency-weighted average of recorded
+                        outbound demand.
+                    </p>
+                    {breakdown.length > 0 ? breakdown.map(point => (
+                        <div key={point.label}
+                            className="flex justify-between border-t border-slate-100 px-3 py-2 text-xs">
+                            <span className="text-slate-500">{point.label}</span>
+                            <strong className="text-slate-800">
+                                {fmt(point.units)} units
+                            </strong>
+                        </div>
+                    )) : (
+                        <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
+                            Daily forecast breakdown is unavailable.
+                        </p>
+                    )}
+                </div>
+            )}
+            {forecast.accuracyDays != null && (
+                <p className="text-xs text-slate-500">
+                    Validated on {forecast.accuracyDays} completed days ·
+                    MAE {forecast.accuracyMae?.toFixed(2) ?? '—'} units ·
+                    WAPE {forecast.accuracyWape == null
+                        ? 'not defined (zero actual demand)'
+                        : `${(forecast.accuracyWape * 100).toFixed(1)}%`}
+                </p>
+            )}
+        </section>
+    );
+}
+
+function ForecastMetadata({ forecast }: { forecast: DemandForecast }) {
+    const historyDays = forecast.historicalDaysAvailable
+        ?? forecast.historicalDemand.length;
+    const method = forecast.forecastMethod
+        ?? (forecast.modelName?.startsWith('Weighted moving average')
+            ? 'Weighted moving average' : forecast.modelName ? 'Groq AI' : '—');
+    const confidence = forecast.confidenceScore == null
+        ? '—' : `${Math.round(forecast.confidenceScore * 100)}%`;
+
+    return (
+        <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3 text-xs">
+            <p className="text-slate-500">
+                Historical days
+                <strong className="block text-slate-800">
+                    {historyDays}
+                </strong>
+            </p>
+            <p className="text-slate-500">
+                Method
+                <strong className="block text-slate-800">
+                    {method}
+                </strong>
+            </p>
+            <p className="text-slate-500">
+                Confidence
+                <strong className="block text-slate-800">
+                    {confidence}
+                </strong>
+            </p>
+            {forecast.preliminary && (
+                <p className="col-span-full rounded-md bg-amber-50 px-2 py-1.5 text-amber-800">
+                    {forecast.statusMessage
+                        ?? 'Preliminary forecast: limited historical coverage; '
+                            + 'use as an estimate, not a measured prediction.'}
+                </p>
+            )}
         </div>
     );
 }
@@ -419,6 +496,20 @@ function AccuracyComparison({
 
 function StatusBadge({ forecast }: { forecast: DemandForecast }) {
     if (forecast.status === 'SUCCESS') {
+        if (forecast.preliminary) {
+            const days = forecast.historicalDaysAvailable
+                ?? forecast.historicalDemand.length;
+            const label = days < 7
+                ? 'Preliminary Forecast'
+                : days < 30 ? 'Limited Historical Data'
+                    : 'Preliminary Forecast';
+            return (
+                <span className="rounded-full bg-amber-100 px-2.5 py-1
+                    text-[11px] font-bold text-amber-800">
+                    {label}
+                </span>
+            );
+        }
         return forecast.anomalyDetected ? (
             <span className="inline-flex items-center gap-1 rounded-full
                 bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-700">
@@ -427,14 +518,12 @@ function StatusBadge({ forecast }: { forecast: DemandForecast }) {
         ) : (
             <span className="rounded-full bg-emerald-100 px-2.5 py-1
                 text-[11px] font-bold text-emerald-700">
-                Forecast ready
+                Normal Forecast
             </span>
         );
     }
     const label = forecast.status === 'FAILED'
-        ? 'Generation failed'
-        : forecast.status === 'INSUFFICIENT_DATA'
-            ? 'Insufficient data' : 'Legacy forecast';
+        ? 'Generation failed' : 'No Forecast Available';
     return (
         <span className="rounded-full bg-amber-100 px-2.5 py-1
             text-[11px] font-bold text-amber-800">

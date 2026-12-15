@@ -41,6 +41,8 @@ const product = {
     sku: 'W-42',
     category: 'Other',
     unit: 'piece',
+    variantName: null,
+    variantValue: null,
     price: 10,
     storageCapacityFactor: 1,
     canDelete: true,
@@ -62,6 +64,17 @@ describe('ProductsPage deletion', () => {
         mocks.deleteProduct.mockResolvedValue({ success: true });
         mocks.getStocks.mockResolvedValue([]);
         mocks.getWarehouses.mockResolvedValue([]);
+    });
+
+    it('shows an optional product variant label', async () => {
+        mocks.getProducts.mockResolvedValue([{
+            ...product,
+            variantName: 'Size',
+            variantValue: 'Large',
+        }]);
+        renderPage();
+
+        expect(await screen.findByText('Size: Large')).toBeInTheDocument();
     });
 
     it('confirms with the product name, deletes, notifies, and reloads', async () => {

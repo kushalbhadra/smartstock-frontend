@@ -52,12 +52,19 @@ const successForecast = {
     forecastNextWeek: 28,
     forecastNextMonth: 120,
     confidenceScore: 0.8,
+    historicalDaysAvailable: 30,
+    forecastMethod: 'Groq AI',
+    preliminary: false,
+    modelName: 'test-model',
     anomalyDetected: false,
     recommendation: 'Review reorder timing.',
     suggestedReorderQuantity: 12,
     status: 'SUCCESS' as const,
     historicalDemand: [{ date: '2026-11-16', units: 3 }],
-    dailyPredictions: [{ date: '2026-11-18', units: 4 }],
+    dailyPredictions: Array.from({ length: 30 }, (_, day) => ({
+        date: new Date(2026, 10, 18 + day).toISOString().slice(0, 10),
+        units: 4,
+    })),
     accuracyComparison: [],
     createdAt: '2026-11-17T02:00:00',
 };
@@ -69,24 +76,34 @@ describe('ForecastsPage', () => {
         mocks.runJob.mockResolvedValue({});
     });
 
-    it('shows daily, weekly and monthly horizons from one daily forecast', async () => {
+    it('switches forecast values and breakdowns without reloading the API', async () => {
         const user = userEvent.setup();
         render(<ForecastsPage />);
 
         expect(await screen.findByText('Recent demand and 30-day daily forecast'))
             .toBeInTheDocument();
-        expect(screen.getByText('Next day')).toBeInTheDocument();
-        expect(screen.getByText('Next 7 days')).toBeInTheDocument();
-        expect(screen.getByText('Next 30 days')).toBeInTheDocument();
-        expect(screen.getByText(
-            'AI-estimated confidence (not measured accuracy)'
-        )).toBeInTheDocument();
+        expect(screen.getByText(/Expected demand next day/))
+            .toBeInTheDocument();
+        expect(screen.getByText('30')).toBeInTheDocument();
 
         await user.click(screen.getByRole('tab', { name: 'Weekly' }));
-        expect(screen.getByText('Next 7 days')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Weekly' }))
+            .toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('Expected demand next 7 days'))
+            .toBeInTheDocument();
+        expect(screen.getByText('Daily demand breakdown'))
+            .toBeInTheDocument();
+        expect(screen.queryByText(/Expected demand next day/))
+            .not.toBeInTheDocument();
 
         await user.click(screen.getByRole('tab', { name: 'Monthly' }));
-        expect(screen.getByText('Next 30 days')).toBeInTheDocument();
+        expect(screen.getByText('Expected demand next 30 days'))
+            .toBeInTheDocument();
+        expect(screen.getByText('Weekly demand breakdown'))
+            .toBeInTheDocument();
+        expect(screen.queryByText('Daily demand breakdown'))
+            .not.toBeInTheDocument();
+        expect(mocks.getCurrent).toHaveBeenCalledTimes(1);
     });
 
     it('displays failed and insufficient-data states without predictions', async () => {
@@ -111,7 +128,8 @@ describe('ForecastsPage', () => {
         ]);
         render(<ForecastsPage />);
 
-        expect(await screen.findByText('Insufficient data')).toBeInTheDocument();
+        expect(await screen.findByText('No Forecast Available'))
+            .toBeInTheDocument();
         expect(screen.getByText('Generation failed')).toBeInTheDocument();
         expect(screen.getByText(
             'Only 12 days of movement history are available.'

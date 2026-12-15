@@ -93,7 +93,9 @@ export default function ProductsPage() {
         if (focusProductId && p.id !== focusProductId) return false;
         const matchSearch =
             p.name.toLowerCase().includes(search.toLowerCase()) ||
-            p.sku.toLowerCase().includes(search.toLowerCase());
+            p.sku.toLowerCase().includes(search.toLowerCase()) ||
+            (p.variantName?.toLowerCase().includes(search.toLowerCase()) ?? false) ||
+            (p.variantValue?.toLowerCase().includes(search.toLowerCase()) ?? false);
         const matchCat =
             categoryFilter === 'All' || p.category === categoryFilter;
         return matchSearch && matchCat;
@@ -219,7 +221,7 @@ export default function ProductsPage() {
                                        text-slate-400" />
                     <input
                         type="text"
-                        placeholder="Search by name or SKU..."
+                        placeholder="Search by name, SKU, or variant..."
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         className="input pl-9"
@@ -252,7 +254,7 @@ export default function ProductsPage() {
                         </button>
                     </div>
                 ) : !products ? (
-                    <TableSkeleton cols={isAdmin ? 7 : 6} />
+                    <TableSkeleton cols={isAdmin ? 8 : 7} />
                 ) : (
                     <TableWrap>
                         <thead>
@@ -261,6 +263,7 @@ export default function ProductsPage() {
                                 <Th>SKU</Th>
                                 <Th>Category</Th>
                                 <Th>Unit</Th>
+                                <Th>Variant</Th>
                                 <Th>Storage factor</Th>
                                 <Th>Price</Th>
                                 {isAdmin && <Th>Actions</Th>}
@@ -269,7 +272,7 @@ export default function ProductsPage() {
                         <tbody>
                             {filtered.length === 0 ? (
                                 <EmptyRow
-                                    colSpan={isAdmin ? 7 : 6}
+                                    colSpan={isAdmin ? 8 : 7}
                                     message="No products found"
                                 />
                             ) : filtered.map(p => (
@@ -316,6 +319,11 @@ export default function ProductsPage() {
                                         </Badge>
                                     </Td>
                                     <Td>{p.unit}</Td>
+                                    <Td>
+                                        {p.variantName && p.variantValue
+                                            ? `${p.variantName}: ${p.variantValue}`
+                                            : '—'}
+                                    </Td>
                                     <Td>{p.storageCapacityFactor ?? 1} storage units</Td>
                                     <Td className="font-semibold text-slate-800">
                                         {money(p.price)}
@@ -435,6 +443,8 @@ function ProductFormModal({
         sku:      product?.sku      ?? '',
         category: product?.category ?? '',
         unit:     product?.unit     ?? '',
+        variantName: product?.variantName ?? '',
+        variantValue: product?.variantValue ?? '',
         price:    product?.price ? String(product.price) : '',
         storageCapacityFactor: String(product?.storageCapacityFactor ?? 1),
         initialWarehouseId: '',
@@ -472,6 +482,18 @@ function ProductFormModal({
         if (!form.sku.trim())  e.sku  = 'SKU is required';
         if (!form.category)    e.category = 'Category is required';
         if (!form.unit)        e.unit = 'Unit is required';
+        if (!form.variantName?.trim() && form.variantValue?.trim()) {
+            e.variantName = 'Variant name is required';
+        }
+        if (form.variantName?.trim() && !form.variantValue?.trim()) {
+            e.variantValue = 'Variant value is required';
+        }
+        if ((form.variantName?.trim().length ?? 0) > 100) {
+            e.variantName = 'Variant name must be 100 characters or fewer';
+        }
+        if ((form.variantValue?.trim().length ?? 0) > 100) {
+            e.variantValue = 'Variant value must be 100 characters or fewer';
+        }
         if (
             form.price.trim() === '' ||
             !Number.isFinite(Number(form.price)) ||
@@ -538,6 +560,8 @@ function ProductFormModal({
                 sku: form.sku,
                 category: form.category,
                 unit: form.unit,
+                variantName: form.variantName?.trim() || undefined,
+                variantValue: form.variantValue?.trim() || undefined,
                 price: Number(form.price),
                 storageCapacityFactor: Number(form.storageCapacityFactor),
                 ...(form.initialWarehouseId !== '' ? {
@@ -646,6 +670,40 @@ function ProductFormModal({
                         {errors.unit && (
                             <p className="text-xs text-rose-500 mt-1">
                                 {errors.unit}
+                            </p>
+                        )}
+                    </div>
+                </div>
+
+                {/* Variant */}
+                <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <label className="label">Variant name</label>
+                        <input
+                            name="variantName"
+                            value={form.variantName ?? ''}
+                            onChange={handleChange}
+                            className="input"
+                            placeholder="e.g. Size"
+                        />
+                        {errors.variantName && (
+                            <p className="text-xs text-rose-500 mt-1">
+                                {errors.variantName}
+                            </p>
+                        )}
+                    </div>
+                    <div>
+                        <label className="label">Variant value</label>
+                        <input
+                            name="variantValue"
+                            value={form.variantValue ?? ''}
+                            onChange={handleChange}
+                            className="input"
+                            placeholder="e.g. Large"
+                        />
+                        {errors.variantValue && (
+                            <p className="text-xs text-rose-500 mt-1">
+                                {errors.variantValue}
                             </p>
                         )}
                     </div>
